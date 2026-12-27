@@ -6,17 +6,22 @@ He has no commandline switches at the moment, but expects a "gitlist.csv" in the
 
 The expected csv format is like this:
 
-    Bergström Mikael,https://github.com/krank/gary
+    Course,Assignment,Name,Urls
+    Programming 101,Test 1,Bergström Mikael,https://github.com/krank/gary
+    Programming 101,Test 1,Testsson Test,https://github.com/krank/example
+    ...
 
-First column is the student's name, second column is a git repo URL. Gary supports a second git repository, in cases where student submissions are made in two parts. There are plans to extend this functionality to allow for an arbitrary number of git repos. Adding a second git repo URL just means adding another column:
+Yes, the header is expected. Gary is quite particular about his CSVs. And don't feed him non-valid git urls.
 
-    Bergström Mikael,https://github.com/krank/gary,https://github.com/krank/example
+First column is the course, second is the assignment, third is the student's name, fourth column is one or more git repo URLs. Multiple repos are expected to be surrounded by "" and separated by commas:
+
+    Programming 101,Test 1,Bergström Mikael,"https://github.com/krank/gary,https://github.com/krank/example"
 
 Gary will, when invoked, create subfolders in the current folder based on student names.
 
 For students with only one git repo specified, he will then clone that repo into the student's folder.
 
-For students with two repos specified, he will create two subfolders, git1 and git2, and clone the first and the second repo into each subfolder respectively.
+For students with two repos specified, he will create numbered subfolders – git1, git2, git3 etc.
 
 Folders that already exist are not duplicated or recreated, and if a local git repo is detected where Gary is supposed to clone one, he pulls instead.
 

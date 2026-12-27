@@ -21,32 +21,27 @@ function CustomWrite {
 function HandleGit {
   param ([string]$studentName, [string]$subdir, [string]$gitlink)
 
+  $BaseDirectory = Get-Location
+
   $gitlink = $gitlink.Trim();
+  $GitTargetDir = Join-Path $BaseDirectory $studentName $subdir
 
+  
   # Check if we should pull or clone based on whether .git folder exists
-  if (Test-Path "$studentName/$subdir/.git" -PathType Container) {
+  if (Test-Path (Join-Path $GitTargetDir ".git") -PathType Container) {
     CustomWrite "  $studentName/$subdir Git directory found, pulling..."
-
-    Set-Location -Path "$studentName/$subdir"
+    Set-Location -Path $GitTargetDir
     git pull
-
-    # Go back to main folder
-    if (Compare-Object $subdir ".") {
-      Set-Location -Path "../.."
-    }
-    else {
-      Set-Location -Path ".."
-    }
+    Set-Location -Path $BaseDirectory
   }
   else {
     Write-Output "  $studentName : no Git directory found in subdirectory $subdir, cloning..."
 
-    if (!(Test-path "$studentName/$subdir/")) {
-      [void](New-Item -Name "$studentName/$subdir" -ItemType "directory")
-    }
+    CheckAndCreateFolder $GitTargetDir
 
-    git clone $gitlink $studentName/$subdir
+    git clone $gitlink $GitTargetDir
   }
+  
 }
 
 function CheckAndCreateFolder {
@@ -54,7 +49,7 @@ function CheckAndCreateFolder {
 
   if (-not (Test-path $folderName -PathType Container)) {
     CustomWrite "  $folderName folder does not exist. Creating it now."
-    [void](New-Item -Name "$folderName" -ItemType "directory")
+    [void](New-Item -Path "$folderName" -ItemType "directory")
   }
   else {
     CustomWrite "  $folderName folder already exists"
@@ -64,64 +59,60 @@ function CheckAndCreateFolder {
 function ParseFile {
   param ([string]$csvFile)
 
-  foreach ($line in [System.IO.File]::ReadLines($csvFile)) {
+  $baseDirectory = Get-Location
+  $LastCourse = ""
+  $LastAssignment = ""
 
-    # Skipping header line & others without http's
-    if (-not($line.Contains("http")))
-    {
-      CustomWrite "--- No https found, skipping line"
-      continue
+  Import-Csv $csvFile | ForEach-Object {
+    $CourseName = $_.Course ?? ""
+    $AssignmentName = $_.Assignment ?? ""
+    $StudentName = $_.Name ?? ""
+    $GitLinksString = $_.Urls ?? ""
+
+
+    # See if we should change Course (class) folder
+    if ((-not $LastCourse -eq $CourseName) -or (-not $LastAssignment -eq $AssignmentName)) {
+      CustomWrite "Working on $CourseName / $AssignmentName"
+
+      $safeCourseName = $CourseName.Split([IO.Path]::GetInvalidFileNameChars()) -join '_'
+      $safeAssignmentName = $AssignmentName.Split([IO.Path]::GetInvalidFileNameChars()) -join '_'
+
+
+      $courseFolder = Join-Path $baseDirectory "$safeAssignmentName $safeCourseName"
+      CheckAndCreateFolder $courseFolder
+      Set-Location -Path $courseFolder
+
+      $LastCourse = $CourseName
+      $LastAssignment = $AssignmentName
     }
 
-    [string]$studentName, [string]$gitlinksString = $line.split(",", 2)
-
-    $gitlinks = $gitlinksString.split(",")
-  
     CustomWrite ("=" * 80)
     CustomWrite "  $studentName"
     CustomWrite ("-" * 80)
 
-    if (($gitlinks.Count -gt 0))
-    {
-      CheckAndCreateFolder $studentName
-      
-      
-      if ($gitlinks.Count -eq 1) {
-        CustomWrite "  Single git link candidate found."
-        
-        # Check if gitlink 0 seems to be valid URL
-        if ($gitlinks[0].StartsWith("http")) {
-          HandleGit $studentName "." $gitlinks[0]
-        }
-      }
-      elseif ($gitlinks.Count -gt 1) {
-        CustomWrite "  Multiple git link candidates found."
-        
-        [int32]$linkNum = 1
+    $GitLinks = $GitLinksString.Split(",")
 
-        foreach ($gitlink in $gitlinks) {
-          # Check for quotation marks. They fuck everything up.
-          if ($gitlink.StartsWith('"')) {
-            $gitlink = $gitlink.Substring(1)
-          }
-          if ($gitlink.EndsWith('"')) {
-            $gitlink = $gitlink.Substring(0, $gitlink.Length - 1)
-          }
-          
-          # Check if seems to be valid URL
-          if ($gitlink.StartsWith("http")) {
-            HandleGit $studentName "git$linkNum" $gitlink
-          }
-          
-          ++$linkNum
-        }
+    if ($GitLinks.Count -eq 1) {
+      CustomWrite "  Single git link candidate found."
+
+      HandleGit $StudentName "." $GitLinks[0]
+    }
+    elseif ($GitLinks.Count -gt 1) {
+      CustomWrite "  Multiple git link candidates found."
+
+      $LinkNum = 1
+      for ($i = 0; $i -lt $GitLinks.Count; $i++) {
+        $GitLink = $GitLinks[0].Trim('"')
+        HandleGit $StudentName "git$LinkNum" $GitLink
+        ++$linkNum
       }
     }
-    else
-    {
+    else {
       CustomWrite "  No git link candidates found for $studentName, skipping."
     }
   }
+
+  Set-Location $baseDirectory
 }
 
 #endregion
